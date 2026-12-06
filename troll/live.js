@@ -127,21 +127,37 @@ function bindController(auth, authSdk, db, databaseSdk, current) {
       const image = file ? await compressImage(file) : "";
       if (!connected) throw new Error("Связь с базой прервалась. Попробуй ещё раз.");
       await databaseSdk.set(current, {
-        id: crypto.randomUUID(), text, image, seconds, sentAt: databaseSdk.serverTimestamp(),
+        id: createMessageId(), text, image, seconds, sentAt: databaseSdk.serverTimestamp(),
       });
       form.reset();
       selectPhoto(null);
       status.textContent = "Отправлено";
     } catch (error) {
-      status.textContent = error.message.startsWith("Фото") || error.message.startsWith("Связь")
-        ? error.message
-        : "Не удалось отправить. Проверь соединение и доступ к базе.";
+      const details = String(error.code || error.message || "");
+      console.warn("Presentation send failed:", details);
+
+      if (/permission[-_ ]denied/i.test(details)) {
+        const uid = auth.currentUser?.uid;
+        status.textContent = uid
+          ? `Firebase отклонил запись. UID текущего аккаунта — ${uid}. Проверь его в правиле .write.`
+          : "Firebase отклонил запись. Войди в пульт заново.";
+      } else if (error.message.startsWith("Фото") || error.message.startsWith("Связь")) {
+        status.textContent = error.message;
+      } else {
+        status.textContent = `Не удалось отправить. Ошибка — ${details || "неизвестная"}.`;
+      }
     } finally {
       sending = false;
       inputs.forEach((element) => { element.disabled = false; });
       updateButton();
     }
   });
+}
+
+function createMessageId() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const randomBytes = crypto.getRandomValues(new Uint8Array(18));
+  return Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 async function compressImage(file) {
