@@ -233,13 +233,15 @@ function bindPresentation(db, databaseSdk, current) {
     if (typeof data.text === "string" && data.text.trim()) {
       const caption = document.createElement("div");
       caption.className = "caption";
-      caption.textContent = data.text.slice(0, 240);
+      caption.textContent = data.text.trim().slice(0, 240);
+      if (/\S{28}/u.test(caption.textContent)) caption.classList.add("wrap-long-words");
       content.append(caption);
     }
     if (!content.hasChildNodes()) return;
     overlay ??= createOverlay();
     overlay.panel.replaceChildren(content);
     overlay.host.hidden = false;
+    overlay.fitCaption();
     hideTimer = setTimeout(hide, data.seconds * 1000);
   }
 
@@ -257,22 +259,51 @@ function createOverlay() {
   styles.textContent = `
     :host { position: fixed; inset: 0; display: grid; place-items: center; z-index: 2147483647; pointer-events: none; }
     :host([hidden]) { display: none; }
-    .panel { width: min(90vw, 1500px); max-height: 90vh; display: grid; justify-items: center; align-content: center; gap: 2vh; }
-    img { display: block; max-width: 100%; max-height: 88vh; object-fit: contain; border-radius: 10px; box-shadow: 0 10px 48px #0009; }
+    .panel { width: 92vw; height: 90vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; }
+    img { display: block; flex: none; max-width: min(98%, 1500px); max-height: 88vh; object-fit: contain; border-radius: 10px; box-shadow: 0 10px 48px #0009; }
     img:has(+ .caption) { max-height: 65vh; }
     .caption {
-      color: #da1428; text-align: center; white-space: pre-wrap; overflow-wrap: anywhere;
-      font: 900 clamp(20px, min(7vw, 7vh), 108px)/1.06 'Unbounded', Georgia, serif;
+      width: 100%; flex: none; color: #da1428; text-align: center; white-space: pre-wrap;
+      font: 900 1px/1.06 'Unbounded', Georgia, serif;
       letter-spacing: .015em; -webkit-text-stroke: .055em #fff0bb; paint-order: stroke fill;
       text-shadow: 0 .065em #7c0715, 0 .10em .07em #350911;
     }
-    img + .caption { font-size: clamp(16px, min(5vw, 4vh), 62px); }
+    .wrap-long-words { overflow-wrap: anywhere; }
   `;
   const panel = document.createElement("div");
   panel.className = "panel";
   shadow.append(styles, panel);
   document.body.append(host);
-  return { host, panel };
+
+  function fitCaption() {
+    const caption = panel.querySelector(".caption");
+    if (host.hidden || !caption) return;
+    const image = panel.querySelector("img");
+    const imageSpace = image
+      ? image.getBoundingClientRect().height + parseFloat(getComputedStyle(panel).rowGap)
+      : 0;
+    const availableHeight = Math.floor(panel.clientHeight - imageSpace);
+    let minimum = 1;
+    let maximum = availableHeight;
+    let best = minimum;
+
+    // Measure the rendered font and line breaks at each candidate size.
+    while (minimum <= maximum) {
+      const size = Math.floor((minimum + maximum) / 2);
+      caption.style.fontSize = `${size}px`;
+      if (caption.scrollWidth <= caption.clientWidth && caption.scrollHeight <= availableHeight) {
+        best = size;
+        minimum = size + 1;
+      } else {
+        maximum = size - 1;
+      }
+    }
+    caption.style.fontSize = `${best}px`;
+  }
+
+  window.addEventListener("resize", fitCaption);
+  document.fonts?.addEventListener("loadingdone", fitCaption);
+  return { host, panel, fitCaption };
 }
 
 if (firebaseConfig.apiKey && firebaseConfig.databaseURL) {
