@@ -263,10 +263,23 @@ function createOverlay() {
     img { display: block; flex: none; max-width: min(98%, 1500px); max-height: 88vh; object-fit: contain; border-radius: 10px; box-shadow: 0 10px 48px #0009; }
     img:has(+ .caption) { max-height: 65vh; }
     .caption {
-      width: 100%; flex: none; color: #da1428; text-align: center; white-space: pre-wrap;
+      position: relative; z-index: 0; width: 100%; flex: none; color: #da1428; text-align: center; white-space: pre-wrap;
       font: 900 1px/1.06 'Unbounded', Georgia, serif;
       letter-spacing: .015em; -webkit-text-stroke: .055em #fff0bb; paint-order: stroke fill;
       text-shadow: 0 .065em #7c0715, 0 .10em .07em #350911;
+    }
+    .caption::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: calc(var(--text-top) - clamp(8px, 1.8vh, 20px))
+             calc(var(--text-right) - clamp(12px, 2.4vw, 36px))
+             calc(var(--text-bottom) - clamp(8px, 1.8vh, 20px))
+             calc(var(--text-left) - clamp(12px, 2.4vw, 36px));
+      border-radius: clamp(14px, 2.5vw, 36px);
+      background: rgb(20 12 16 / 38%);
+      -webkit-backdrop-filter: blur(5px);
+      backdrop-filter: blur(5px);
     }
     .wrap-long-words { overflow-wrap: anywhere; }
   `;
@@ -298,7 +311,16 @@ function createOverlay() {
         maximum = size - 1;
       }
     }
-    caption.style.fontSize = `${best}px`;
+    caption.style.fontSize = `${Math.max(1, Math.floor(best * 0.7))}px`;
+
+    const range = document.createRange();
+    range.selectNodeContents(caption);
+    const text = range.getBoundingClientRect();
+    const box = caption.getBoundingClientRect();
+    caption.style.setProperty("--text-top", `${text.top - box.top}px`);
+    caption.style.setProperty("--text-right", `${box.right - text.right}px`);
+    caption.style.setProperty("--text-bottom", `${box.bottom - text.bottom}px`);
+    caption.style.setProperty("--text-left", `${text.left - box.left}px`);
   }
 
   window.addEventListener("resize", fitCaption);
