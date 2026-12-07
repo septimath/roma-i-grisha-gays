@@ -20,6 +20,9 @@
     .drop:focus-within, .drop.over { outline: 2px solid #275ad5; outline-offset: 2px; }
     .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
     .clear { justify-self: start; color: #202736; background: transparent; border-color: #c4c8cf; }
+    .send-actions { display: grid; grid-template-columns: auto 1fr; gap: 8px; }
+    #super-troll { min-width: 64px; background: white; color: #242424; border: 1px solid #c4c8cf; }
+    #super-troll[aria-pressed="true"] { background: #8c0c2d; color: white; border-color: #8c0c2d; }
     #seconds { width: 110px; }
     #status { margin: 12px 0; min-height: 1.45em; }
     a { color: #234daa; }
@@ -40,11 +43,14 @@
       <button type="button" class="clear" id="clear-photo" hidden>Убрать фото</button>
       <label>Текст<textarea name="message" maxlength="240" rows="3"></textarea></label>
       <label>Длительность (сек.)<input id="seconds" name="seconds" type="number" inputmode="numeric" min="1" max="120" step="1" value="5" required></label>
-      <button id="submit" disabled>Отправить</button>
+      <div class="send-actions">
+        <button type="button" id="super-troll" aria-label="ST (Super Troll)" aria-pressed="false">ST</button>
+        <button id="submit" disabled>Отправить</button>
+      </div>
       <a href="../">Открыть презентацию</a>
     </form>
     <p id="status" role="status">Подключение…</p>
   </main>
-  <script type="module" src="./live.js?v=2"></script>
+  <script type="module" src="./live.js?v=super-troll"></script>
 </body>
 </html>

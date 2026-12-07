@@ -8,6 +8,7 @@ const firebaseConfig = {
 
 const MAX_IMAGE_LENGTH = 450000;
 const MAX_SECONDS = 120;
+const SUPER_TROLL_ID_PREFIX = "st:";
 const JPEG_HEADER = "data:image/jpeg;base64,";
 const channel = "presentation/current";
 const control = document.getElementById("live-control");
@@ -40,6 +41,7 @@ function bindController(auth, authSdk, db, databaseSdk, current) {
   const drop = document.getElementById("drop");
   const photoLabel = document.getElementById("photo-label");
   const clearPhoto = document.getElementById("clear-photo");
+  const superTrollButton = document.getElementById("super-troll");
   const submit = document.getElementById("submit");
   const status = document.getElementById("status");
   let file = null;
@@ -108,6 +110,11 @@ function bindController(auth, authSdk, db, databaseSdk, current) {
     if (!sending && event.dataTransfer.files[0]) selectPhoto(event.dataTransfer.files[0]);
   });
 
+  superTrollButton?.addEventListener("click", () => {
+    const active = superTrollButton.getAttribute("aria-pressed") === "true";
+    superTrollButton.setAttribute("aria-pressed", String(!active));
+  });
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (sending || !connected) return;
@@ -119,7 +126,8 @@ function bindController(auth, authSdk, db, databaseSdk, current) {
     }
 
     sending = true;
-    const inputs = [photo, form.elements.message, form.elements.seconds, clearPhoto];
+    const superTroll = superTrollButton?.getAttribute("aria-pressed") === "true";
+    const inputs = [photo, form.elements.message, form.elements.seconds, clearPhoto, superTrollButton].filter(Boolean);
     inputs.forEach((element) => { element.disabled = true; });
     updateButton();
     status.textContent = "Отправка…";
@@ -127,9 +135,10 @@ function bindController(auth, authSdk, db, databaseSdk, current) {
       const image = file ? await compressImage(file) : "";
       if (!connected) throw new Error("Связь с базой прервалась. Попробуй ещё раз.");
       await databaseSdk.set(current, {
-        id: createMessageId(), text, image, seconds, sentAt: databaseSdk.serverTimestamp(),
+        id: createMessageId(superTroll), text, image, seconds, sentAt: databaseSdk.serverTimestamp(),
       });
       form.reset();
+      superTrollButton?.setAttribute("aria-pressed", "false");
       selectPhoto(null);
       status.textContent = "Отправлено";
     } catch (error) {
@@ -154,10 +163,13 @@ function bindController(auth, authSdk, db, databaseSdk, current) {
   });
 }
 
-function createMessageId() {
-  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  const randomBytes = crypto.getRandomValues(new Uint8Array(18));
-  return Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+function createMessageId(superTroll) {
+  const id = typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : Array.from(crypto.getRandomValues(new Uint8Array(18)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+  // Keep the existing 36-character message ID so both modes use the same database schema.
+  return superTroll ? SUPER_TROLL_ID_PREFIX + id.slice(SUPER_TROLL_ID_PREFIX.length) : id;
 }
 
 async function compressImage(file) {
@@ -239,6 +251,7 @@ function bindPresentation(db, databaseSdk, current) {
     }
     if (!content.hasChildNodes()) return;
     overlay ??= createOverlay();
+    overlay.panel.classList.toggle("super-troll", data.id.startsWith(SUPER_TROLL_ID_PREFIX));
     overlay.panel.replaceChildren(content);
     overlay.host.hidden = false;
     overlay.fitCaption();
@@ -282,6 +295,22 @@ function createOverlay() {
       backdrop-filter: blur(5px);
     }
     .wrap-long-words { overflow-wrap: anywhere; }
+    .panel.super-troll {
+      position: relative; width: 100vw; height: 100vh;
+      animation: super-troll-blink 1s steps(1, end) infinite;
+    }
+    .panel.super-troll img {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      max-width: none; max-height: none; object-fit: fill; border-radius: 0; box-shadow: none;
+    }
+    .panel.super-troll .caption { width: 92vw; }
+    @keyframes super-troll-blink {
+      0%, 100% { visibility: visible; }
+      50% { visibility: hidden; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .panel.super-troll { animation: none; }
+    }
   `;
   const panel = document.createElement("div");
   panel.className = "panel";
@@ -295,7 +324,9 @@ function createOverlay() {
     const imageSpace = image
       ? image.getBoundingClientRect().height + parseFloat(getComputedStyle(panel).rowGap)
       : 0;
-    const availableHeight = Math.floor(panel.clientHeight - imageSpace);
+    const availableHeight = Math.floor(panel.classList.contains("super-troll")
+      ? panel.clientHeight * 0.9
+      : panel.clientHeight - imageSpace);
     let minimum = 1;
     let maximum = availableHeight;
     let best = minimum;
